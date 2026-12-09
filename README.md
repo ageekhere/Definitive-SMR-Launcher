@@ -1,5 +1,6 @@
 # Definitive-SMR-Launcher
-<img width="1914" height="996" alt="interface" src="https://github.com/user-attachments/assets/bcd5bcad-4acf-408c-a1d4-504c0a8f4c7b" />
+
+<img width="1897" height="998" alt="image" src="https://github.com/user-attachments/assets/6eb0417c-3db9-401b-ae05-a495d27439f3" />
 
 All aboard, aspiring tycoon! Definitive-SMR-Launcher puts the full power of the rails in your hands, taking your Sid Meier’s Railroads! experience to the next level. Whether you’re laying your first tracks or expanding a sprawling empire, this launcher keeps your engines running smoothly and your journeys exciting:
 
