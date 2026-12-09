@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    />
+    <title>Definitive SMR Launcher</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <aside aria-label="Launcher settings">
+      <img class="sidebar-logo" src="/launcher-logo.png" alt="Definitive SMR Launcher" width="929" height="653">
+      <div class="control-panel"><section id="settings">
+        <button id="updates" class="green" disabled></button>
+        <select id="edition" aria-label="Game edition"></select>
+        <label
+          ><input type="checkbox" id="patch" /><span
+            data-label="gCustom_exe_button"
+          ></span
+        ></label>
+        <label
+          ><input type="checkbox" id="difficulty" /><span
+            data-label="gCustom_levels_button"
+          ></span
+        ></label>
+        <label
+          ><input type="checkbox" id="editor" /><span
+            data-label="gEditor_button"
+          ></span
+        ></label>
+        <button id="path" data-label="gGamepath_button"></button>
+        <output id="gamePath"></output>
+        <button id="unload" data-label="gRemoveSymlink"></button>
+        <select id="language" aria-label="Interface language"></select>
+        <div class="voice-picker">
+          <select id="voice" aria-label="Narration voice"></select
+          ><button id="voiceShop" aria-label="Install voice">⭳</button>
+        </div>
+      </section>
+      <section id="launch">
+        <button id="logs" data-label="gLog_button"></button
+        ><button id="start" data-label="gStart_button"></button>
+      </section>
+    </div></aside>
+    <main aria-label="Installed maps">
+      <div id="cards"></div>
+      <div id="empty" hidden></div>
+    </main>
+    <dialog id="modal">
+      <header>
+        <h1 id="heading"></h1>
+        <button id="close" aria-label="Close">×</button>
+      </header>
+      <div id="content"></div>
+    </dialog>
+    <div id="game-lock" role="status" hidden>Railroads is running. Close the game to unlock the launcher.</div>
+    <div id="notice" role="status" hidden></div>
+    <div id="splash"><img src="/launcher-logo.png" alt=""><span>Loading maps…</span></div>
+  </body>
+</html>

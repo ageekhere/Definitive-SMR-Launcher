@@ -1,0 +1,28 @@
+[package]
+name = "definitive-smr-launcher"
+version = "1.14.0"
+edition = "2021"
+build = "build.rs"
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+wry = { version = "0.47", default-features = false, features = ["os-webview", "protocol"] }
+tao = "0.30"
+ureq = { version = "2.12", default-features = false, features = ["native-tls", "json", "gzip"] }
+native-tls = "0.2"
+url = "2"
+tempfile = "3"
+md5 = "0.7"
+sha2 = "0.10"
+regex = "1"
+junction = "1"
+encoding_rs = "0.8"
+sevenz-rust = "0.6"
+rfd = { version = "0.15", default-features = false }
+directories = "6"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp"] }
+
+[build-dependencies]
+winresource = "0.1"
+
