@@ -6,3 +6,7 @@
 /voices_data/
 /releases/
 /Definitive-SMR-Launcher*.exe
+
+# Embedded Piper bytecode generated during packaging or local runs
+__pycache__/
+*.py[cod]

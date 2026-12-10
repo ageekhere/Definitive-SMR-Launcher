@@ -76,6 +76,10 @@ fn game_settings_and_map_switch_are_reversible() -> Result<()> {
         b"keep game files",
     )?;
     lib.activate("Second")?;
+    assert_eq!(
+        lib.foreign_map_entries()?,
+        vec![docs.join("CustomAssets/RealFolder")]
+    );
     for slot in SLOTS {
         assert!(fs::symlink_metadata(docs.join(slot).join("OldLauncherLink")).is_err());
         assert!(docs.join(slot).join("Second/content").is_file());
@@ -92,6 +96,16 @@ fn game_settings_and_map_switch_are_reversible() -> Result<()> {
     let unrelated = temp.path().join("unrelated");
     fs::create_dir(&unrelated)?;
     junction::create(&unrelated, docs.join("UserMaps/Unrelated"))?;
+    let old_root = temp.path().join("Definitive SMR Launcher/Data/maps");
+    let old_map = old_root.join("First/UserMaps");
+    let moved_link = docs.join("UserMaps/First");
+    fs::create_dir_all(&old_map)?;
+    junction::create(&old_map, &moved_link)?;
+    fs::rename(&old_map, old_map.with_file_name("Moved"))?;
+    let extra = lib.foreign_map_entries()?;
+    assert!(!extra.contains(&moved_link));
+    assert!(extra.contains(&docs.join("UserMaps/Unrelated")));
+    assert!(extra.contains(&docs.join("CustomAssets/RealFolder")));
     lib.unload()?;
     assert!(docs.join("UserMaps/Unrelated").exists());
     assert!(!docs.join("UserMaps/Second").exists());
@@ -140,4 +154,32 @@ fn validates_windows_names_and_preserves_other_ini_sections() {
     let s = set_ini("[Other]\nvalue = 3\n", "USERINFO", "option4", "model.onnx");
     assert_eq!(read_ini(&s, "Other")["value"], "3");
     assert_eq!(read_ini(&s, "USERINFO")["option4"], "model.onnx");
+}
+
+#[test]
+fn removing_voice_clears_selected_model_and_preserves_other_voices() -> anyhow::Result<()> {
+    use crate::{
+        data::{atomic, Library},
+        services::Services,
+    };
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("launcher");
+    let lib = Library::new(
+        root.clone(),
+        temp.path().join("legacy"),
+        temp.path().join("documents"),
+    )?;
+    let service = Services::new(lib)?;
+    for id in ["one", "two"] {
+        let folder = root.join("voices_data/voices").join(id);
+        atomic(&folder.join(format!("{id}.onnx")), b"model")?;
+        atomic(&folder.join(format!("{id}.onnx.json")), b"settings")?;
+    }
+    service.lib.set("option4", "one.onnx")?;
+    service.delete_voice("one.onnx")?;
+    assert!(!root.join("voices_data/voices/one").exists());
+    assert!(service.lib.voices().contains_key("two.onnx"));
+    assert_eq!(service.lib.value("option4", ""), "");
+    assert!(service.delete_voice("../two.onnx").is_err());
+    Ok(())
 }

@@ -1,5 +1,5 @@
 use crate::data::{atomic, entries, name, Library};
-use anyhow::{anyhow, bail, ensure, Context, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
     collections::BTreeSet,
@@ -366,6 +366,77 @@ impl Services {
         }
         Ok(date)
     }
+    pub fn delete_voice(&self, filename: &str) -> Result<()> {
+        let _voice = self
+            .voice_lock
+            .try_lock()
+            .map_err(|_| anyhow!("Wait for the voice operation to finish"))?;
+        let _speech = self
+            .speech_lock
+            .try_lock()
+            .map_err(|_| anyhow!("Stop narration before deleting a voice"))?;
+        name(filename)?;
+        let model = self
+            .lib
+            .voices()
+            .remove(filename)
+            .context("Voice is not installed")?;
+        let home = self.lib.root.join("voices_data/voices");
+        let config = model.with_extension("onnx.json");
+        ensure!(
+            model.starts_with(&home),
+            "This voice belongs to the legacy launcher"
+        );
+        let canonical_home = home.canonicalize()?;
+        for path in [&model, &config] {
+            ensure!(
+                fs::symlink_metadata(path)?.file_type().is_file()
+                    && path.canonicalize()?.starts_with(&canonical_home),
+                "Voice file is outside the installed library"
+            );
+        }
+        let stage = tempfile::Builder::new()
+            .prefix(".deleted-voice-")
+            .tempdir_in(&self.lib.root)?;
+        let old_model = stage.path().join("model");
+        let old_config = stage.path().join("config");
+        fs::rename(&model, &old_model)?;
+        let result = (|| -> Result<()> {
+            fs::rename(&config, &old_config)?;
+            let active = self.lib.value("option4", "");
+            if active.eq_ignore_ascii_case(filename)
+                || filename
+                    .strip_suffix(".onnx")
+                    .is_some_and(|id| active.eq_ignore_ascii_case(id))
+            {
+                self.lib.set("option4", "")?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let restore = fs::rename(&old_model, &model).and_then(|()| {
+                if old_config.exists() {
+                    fs::rename(&old_config, &config)
+                } else {
+                    Ok(())
+                }
+            });
+            if let Err(restore) = restore {
+                let backup = stage.keep();
+                return Err(error.context(format!(
+                    "Voice restore failed ({restore}); backup at {}",
+                    backup.display()
+                )));
+            }
+            return Err(error);
+        }
+        stage.close()?;
+        if let Some(folder) = model.parent().filter(|p| *p != home) {
+            let _ = fs::remove_dir(folder);
+        }
+        Ok(())
+    }
+
     pub fn install_voice(&self, id: &str, progress: &dyn Fn(String)) -> Result<()> {
         let _guard = self
             .voice_lock
@@ -408,10 +479,6 @@ impl Services {
         Ok(())
     }
     pub fn speech(&self, id: &str, text: &str, epoch: u64) -> Result<String> {
-        use std::{
-            os::windows::process::CommandExt,
-            process::{Command, Stdio},
-        };
         let _guard = self.speech_lock.lock().unwrap();
         name(id)?;
         let model_name = self.lib.value("option4", "");
@@ -447,7 +514,7 @@ impl Services {
             .trim();
         ensure!(!body.is_empty(), "The briefing is empty");
         for dir in [self.lib.root.join(&rel), self.lib.legacy.join(&rel)] {
-            if dir.join(&wav).is_file()
+            if crate::piper::valid_wav(&dir.join(&wav))
                 && fs::read_to_string(dir.join(&transcript)).is_ok_and(|s| s.trim() == body)
             {
                 return Ok(voice.into());
@@ -458,37 +525,10 @@ impl Services {
             .suffix(".wav")
             .tempfile_in(&target)?
             .into_temp_path();
-        let piper = self.lib.assets().join("piper/piper.exe");
-        let mut child = Command::new(&piper)
-            .current_dir(piper.parent().unwrap())
-            .args(["--model"])
-            .arg(&model)
-            .arg("--output_file")
-            .arg(&tmp)
-            .creation_flags(0x08000000)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .context("Start Piper speech runtime")?;
-        let write = child.stdin.take().unwrap().write_all(body.as_bytes());
-        if let Err(e) = write {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(e.into());
-        }
-        loop {
-            if epoch != self.speech_epoch.load(Ordering::Relaxed) {
-                let _ = child.kill();
-                let _ = child.wait();
-                bail!("Cancelled")
-            }
-            if let Some(status) = child.try_wait()? {
-                ensure!(status.success(), "Piper synthesis failed ({status})");
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(80));
-        }
+        let piper = self.lib.assets().join("piper/python.exe");
+        crate::piper::synthesize(&piper, &model, body, &tmp, || {
+            epoch != self.speech_epoch.load(Ordering::Relaxed)
+        })?;
         tmp.persist(target.join(wav))?;
         atomic(&target.join(transcript), body.as_bytes())?;
         Ok(voice.into())

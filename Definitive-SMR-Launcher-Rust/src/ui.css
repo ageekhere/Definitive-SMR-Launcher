@@ -12,6 +12,7 @@ body {
     "Segoe UI",
     sans-serif;
   color-scheme: dark;
+  background-color: #222;
 }
 body {
   background: #1d1d1d;
@@ -467,3 +468,4 @@ label:has(#editor) { --control-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
   font-size: 18px;
   text-align: center;
 }
+#splash span, .progress { white-space: pre-line; overflow-wrap: anywhere; }

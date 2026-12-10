@@ -53,6 +53,10 @@ window.receive = (msg) => {
     note(label("WaitTaskFinish"));
     return;
   }
+  if (msg.event === "startupProgress") {
+    $("splash").querySelector("span").textContent = msg.message;
+    return;
+  }
   if (msg.event === "progress") {
     const progress = $("content").querySelector(".progress");
     if (progress) progress.textContent = msg.message;
@@ -211,7 +215,26 @@ function repaintSelection() {
   });
   $("unload").disabled = !selected;
 }
+let warnedMapEntries = "";
+async function warnForeignMapEntries() {
+  if (!$("game-lock").hidden || $("modal").open) return;
+  const entries = await call("foreignMapEntries");
+  const key = entries.join("\n");
+  if (!entries.length) { warnedMapEntries = ""; return; }
+  if (key === warnedMapEntries || $("modal").open || !$("game-lock").hidden) return;
+  warnedMapEntries = key;
+  openPopup("map-files", "Extra files can affect map loading");
+  const list = node("ul", undefined, "scroll");
+  for (const path of entries) list.append(node("li", path));
+  $("content").append(
+    node("p", "Railroads can load these files or folders alongside the selected map. Move them out of UserMaps or CustomAssets before starting the game."),
+    list,
+    button("OK", closePopup),
+  );
+}
 async function selectMap(m) {
+  await warnForeignMapEntries();
+  if ($("modal").open) return;
   selected = await call("activate", { id: m.id });
   repaintSelection();
   log("Loaded " + m.id);
@@ -362,7 +385,7 @@ async function showInfo(m) {
       } catch (e) {
         if (turn === audioGeneration) {
           reset();
-          throw e;
+          status.textContent = e.message;
         }
       }
     },
@@ -470,7 +493,43 @@ async function showVoices() {
   const content = $("content"),
     progress = node("div", label("loading_voices"), "progress");
   content.append(progress);
-  const voices = await call("voices");
+  const installed = node("div", undefined, "scroll");
+  content.prepend(installed);
+  let voices = [];
+  async function refreshInstalled() {
+    const models = await call("installedVoices");
+    installed.hidden = !models.length;
+    installed.replaceChildren();
+    for (const model of models) {
+      const row = node("div", undefined, "row");
+      const remove = button("Delete", async () => {
+        if (busy) return;
+        if (remove.dataset.confirm !== "yes") {
+          remove.dataset.confirm = "yes";
+          remove.textContent = "Confirm delete";
+          return;
+        }
+        busy = true;
+        installed.inert = true;
+        try {
+          paintState(await call("deleteVoice", { model }));
+          const entry = voices.find(v => model === v.id + ".onnx");
+          if (entry) { entry.status = "Install"; render(); }
+          await refreshInstalled();
+          note("Deleted voice " + model);
+        } finally {
+          busy = false;
+          installed.inert = false;
+        }
+      });
+      remove.setAttribute("aria-label", "Delete " + model);
+      row.append(node("span", model), remove);
+      installed.append(row);
+    }
+  }
+  await refreshInstalled();
+  try { voices = await call("voices"); }
+  catch (error) { progress.textContent = "Voice catalogue unavailable. " + error.message; return; }
   if (generation !== token) return;
   progress.textContent = "";
   const filter = node("input");
@@ -478,7 +537,7 @@ async function showVoices() {
   filter.placeholder = "Find voice or language";
   filter.setAttribute("aria-label", filter.placeholder);
   const list = node("div", undefined, "scroll");
-  content.replaceChildren(filter, list, progress);
+  content.replaceChildren(installed, filter, list, progress);
   const dates = new Map();
   const waiting = new Set();
   let loading = 0;
@@ -530,6 +589,7 @@ async function showVoices() {
           v.status = install.textContent = "Installed";
           progress.textContent = v.id + " ✓";
           log("Installed voice " + v.id);
+          await refreshInstalled();
         } finally {
           busy = false;
           list.inert = false;
@@ -562,6 +622,8 @@ function wire() {
   }
   $("path").onclick = handle(async () => paintState(await call("path")));
   $("start").onclick = handle(async () => {
+    await warnForeignMapEntries();
+    if ($("modal").open) return;
     await call("launch");
     showGameLock(true);
     log("Started the game");
@@ -634,6 +696,7 @@ async function boot() {
   await pollGame().catch(error => { log(error.message); showGameLock(true); });
   setInterval(() => background(pollGame), 1500);
   $("splash").hidden = true;
+  background(warnForeignMapEntries);
   log("Loaded " + maps.length + " maps");
   mapStamp = JSON.stringify(await call("stamp"));
   await mapList(false);

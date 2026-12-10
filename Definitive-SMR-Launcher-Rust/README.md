@@ -14,13 +14,19 @@ cargo test --release --locked
 The release executable is in `target\release\definitive-smr-launcher.exe`. To build the setup package with Inno Setup, run the following with `ISCC.exe` on PATH. Match the setup version to `Cargo.toml`.
 
 ```powershell
-$version = '1.14.0'
+$version = '1.15.0'
 $exe = (Resolve-Path .\target\release\definitive-smr-launcher.exe).Path
 ISCC.exe "/DAppVersion=$version" "/DLauncherExe=$exe" .\installer\installer.iss
 ```
 
 ## Publish
 
-Upload `releases\Definitive-SMR-Launcher-Setup-1.14.0-x64.exe` as a release asset for `v1.14.0`. For subsequent releases, change the Cargo version, build a matching installer, and keep the filename pattern `Definitive-SMR-Launcher-Setup-<version>-x64.exe`. The in-app updater looks for that asset and checks the SHA-256 digest supplied by GitHub.
+Upload `releases\Definitive-SMR-Launcher-Setup-1.15.0-x64.exe` as a release asset for `v1.15.0`. For subsequent releases, change the Cargo version, build a matching installer, and keep the filename pattern `Definitive-SMR-Launcher-Setup-<version>-x64.exe`. The in-app updater looks for that asset and checks the SHA-256 digest supplied by GitHub.
 
-Installed and portable builds store settings, maps, and voice downloads under `%LOCALAPPDATA%\Definitive SMR Launcher\Data`. Local development and portable data folders are excluded from Git.
+Previous launcher versions stored settings, maps, and voice downloads under `%LOCALAPPDATA%\Definitive SMR Launcher\Data`. The launcher stores data beside its executable and migrates existing AppData on startup. Runtime folders are excluded from Git.
+
+## Bundled narration runtime
+
+The installer includes Piper 1.9.0 from [OHF-Voice](https://github.com/OHF-Voice/piper1-gpl/releases/tag/v1.9.0) and embedded CPython 3.13.17 for Windows x64. The launcher starts Piper locally through that interpreter. Voice models are downloaded separately. No system Python is required.
+
+The runtime is in assets/piper, and its bundled packages retain their license notices. Upload piper_tts-1.9.0.tar.gz alongside the installer as the upstream Piper source archive.

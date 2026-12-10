@@ -387,6 +387,44 @@ impl Library {
         }
         out
     }
+    pub fn foreign_map_entries(&self) -> Result<Vec<PathBuf>> {
+        let managed = self.managed_links();
+        let mut foreign = Vec::new();
+        for slot in SLOTS {
+            let dir = self.docs.join(slot);
+            let entries = match fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error).with_context(|| format!("Read {}", dir.display())),
+            };
+            for entry in entries {
+                let path = entry?.path();
+                let moved_launcher_link = fs::read_link(&path).is_ok_and(|target| {
+                    let Some(map_name) = path.file_name() else {
+                        return false;
+                    };
+                    let suffix = Path::new("maps").join(map_name).join(slot);
+                    let normalize =
+                        |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
+                    let normalized = normalize(&target);
+                    let shape_matches = normalized.ends_with(&format!("\\{}", normalize(&suffix)));
+                    let prior_appdata = normalized.ends_with(&format!(
+                        "\\definitive smr launcher\\data\\{}",
+                        normalize(&suffix)
+                    ));
+                    shape_matches
+                        && (prior_appdata
+                            || map_name.to_str().is_some_and(|id| self.map(id).is_ok()))
+                });
+                if !moved_launcher_link && !managed.iter().any(|(link, _)| link == &path) {
+                    foreign.push(path);
+                }
+            }
+        }
+        foreign.sort();
+        Ok(foreign)
+    }
+
     pub fn unload(&self) -> Result<()> {
         for (p, _) in self.managed_links() {
             fs::remove_dir(p)?

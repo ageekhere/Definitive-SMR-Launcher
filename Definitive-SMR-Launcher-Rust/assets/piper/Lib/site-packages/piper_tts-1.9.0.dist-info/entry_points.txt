@@ -1,0 +1,3 @@
+[console_scripts]
+piper = piper_tts.__main__:main
+piper-tts = piper_tts.__main__:main

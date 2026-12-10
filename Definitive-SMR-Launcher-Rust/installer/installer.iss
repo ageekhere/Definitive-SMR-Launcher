@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.14.0"
+  #define AppVersion "1.15.0"
 #endif
 #ifndef LauncherExe
   #error LauncherExe must be set to the Windows release executable

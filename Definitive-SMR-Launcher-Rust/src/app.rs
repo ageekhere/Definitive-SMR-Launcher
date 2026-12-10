@@ -88,6 +88,7 @@ fn dispatch(s: &Services, op: &str, p: &Value, proxy: &Proxy) -> Result<Value> {
         "snapshot" => lib.snapshot(),
         "gameRunning" => json!(game_running(lib)?),
         "maps" => lib.maps(),
+        "foreignMapEntries" => json!(lib.foreign_map_entries()?),
         "stamp" => json!(
             [&lib.root, &lib.legacy].map(|p| fs::metadata(p.join("maps"))
                 .and_then(|m| m.modified())
@@ -248,6 +249,20 @@ fn dispatch(s: &Services, op: &str, p: &Value, proxy: &Proxy) -> Result<Value> {
             s.install_voice(id()?, &progress)?;
             lib.snapshot()
         }
+        "installedVoices" => json!(lib
+            .voices()
+            .into_iter()
+            .filter(|(_, path)| path.starts_with(lib.root.join("voices_data/voices")))
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>()),
+        "deleteVoice" => {
+            ensure!(
+                !game_running(lib)?,
+                "Close Railroads before deleting a voice."
+            );
+            s.delete_voice(string(p, "model")?)?;
+            lib.snapshot()
+        }
         "speech" => {
             let epoch = s.speech_epoch.fetch_add(1, Ordering::Relaxed) + 1;
             json!(s.speech(id()?, string(p, "text")?, epoch)?)
@@ -260,7 +275,10 @@ fn dispatch(s: &Services, op: &str, p: &Value, proxy: &Proxy) -> Result<Value> {
     };
     Ok(result)
 }
-fn asset(lib: &Library, uri: &wry::http::Uri) -> Result<(&'static str, Cow<'static, [u8]>)> {
+fn asset(
+    lib: Option<&Library>,
+    uri: &wry::http::Uri,
+) -> Result<(&'static str, Cow<'static, [u8]>)> {
     let path = uri.path();
     let query: std::collections::HashMap<_, _> =
         url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes()).collect();
@@ -292,7 +310,12 @@ fn asset(lib: &Library, uri: &wry::http::Uri) -> Result<(&'static str, Cow<'stat
         )),
         "/map.jpg" => Ok((
             "image/jpeg",
-            fs::read(lib.map(arg("id")?)?.join("mapIcon.jpg"))?.into(),
+            fs::read(
+                lib.context("Launcher is still loading")?
+                    .map(arg("id")?)?
+                    .join("mapIcon.jpg"),
+            )?
+            .into(),
         )),
         "/audio.wav" => {
             let id = arg("id")?;
@@ -301,7 +324,10 @@ fn asset(lib: &Library, uri: &wry::http::Uri) -> Result<(&'static str, Cow<'stat
                 .join(id)
                 .join(v)
                 .join(format!("{id}.wav"));
-            Ok(("audio/wav", fs::read(lib.find(&p))?.into()))
+            Ok((
+                "audio/wav",
+                fs::read(lib.context("Launcher is still loading")?.find(&p))?.into(),
+            ))
         }
         _ => bail!("Unknown resource"),
     }
@@ -314,11 +340,16 @@ pub fn run() -> Result<()> {
         .map(|dir| dir.join("Project_File"))
         .find(|dir| dir.is_dir())
         .unwrap_or_else(|| parent.join("Project_File"));
-    let root = directories::BaseDirs::new()
+    let old_data = directories::BaseDirs::new()
         .context("Windows local data folder unavailable")?
         .data_local_dir()
         .join("Definitive SMR Launcher")
         .join("Data");
+    let root = parent.to_path_buf();
+    ensure!(
+        !root.starts_with(old_data.parent().unwrap()),
+        "Move the launcher outside the old AppData folder before starting it."
+    );
     fs::create_dir_all(root.join("cache"))?;
     let instance = fs::OpenOptions::new()
         .create(true)
@@ -328,17 +359,21 @@ pub fn run() -> Result<()> {
     instance
         .try_lock()
         .context("This launcher is already open")?;
+
     let docs = directories::UserDirs::new()
         .and_then(|u| u.document_dir().map(PathBuf::from))
         .context("Windows Documents folder unavailable")?
         .join("My Games/Sid Meier's Railroads");
-    let services = Arc::new(Services::new(Library::new(root, legacy, docs)?)?);
+    let services = Arc::new(std::sync::OnceLock::<std::result::Result<Services, String>>::new());
     let event = EventLoopBuilder::<Value>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title(concat!(
             "Definitive SMR Launcher ",
             env!("CARGO_PKG_VERSION")
         ))
+        .with_visible(false)
+        .with_background_color((34, 34, 34, 255))
+        .with_theme(Some(tao::window::Theme::Dark))
         .with_inner_size(LogicalSize::new(1280., 720.))
         .with_min_inner_size(LogicalSize::new(760., 550.))
         .with_window_icon(Icon::from_resource(1, None).ok())
@@ -346,10 +381,15 @@ pub fn run() -> Result<()> {
     let proxy = event.create_proxy();
     let files = services.clone();
     let commands = services.clone();
-    let mut context = wry::WebContext::new(Some(services.lib.root.join("cache/WebView2")));
+    let mut context = wry::WebContext::new(Some(root.join("cache/WebView2")));
+    let paths = Arc::new((root, old_data, legacy, docs));
     let web = WebViewBuilder::with_web_context(&mut context)
+        .with_background_color((34, 34, 34, 255))
         .with_custom_protocol("smr".into(), move |_, req| {
-            let (status, mime, bytes) = match asset(&files.lib, req.uri()) {
+            let (status, mime, bytes) = match asset(
+                files.get().and_then(|s| s.as_ref().ok()).map(|s| &s.lib),
+                req.uri(),
+            ) {
                 Ok((m, b)) => (200, m, b),
                 Err(_) => (404, "text/plain", Cow::Borrowed(&b"Missing resource"[..])),
             };
@@ -375,15 +415,38 @@ pub fn run() -> Result<()> {
             let Some(id) = msg["request"].as_u64() else {
                 return;
             };
+            if msg["op"] == "init" {
+                send(&proxy, json!({"event":"showLauncher"}));
+            }
             let services = commands.clone();
+            let paths = paths.clone();
             let proxy = proxy.clone();
             std::thread::spawn(move || {
-                let result = dispatch(
-                    &services,
-                    msg["op"].as_str().unwrap_or(""),
-                    &msg["args"],
-                    &proxy,
-                );
+                let result = services
+                    .get_or_init(|| {
+                        let (root, old, legacy, docs) = &*paths;
+                        let progress = |message: String| {
+                            send(&proxy, json!({"event":"startupProgress","message":message}))
+                        };
+                        let initialize = || -> Result<Services> {
+                            if root != old {
+                                crate::migration::migrate(old, root, &progress)?;
+                            }
+                            progress("Loading maps and settings…".into());
+                            Services::new(Library::new(root.clone(), legacy.clone(), docs.clone())?)
+                        };
+                        initialize().map_err(|error| format!("{error:#}"))
+                    })
+                    .as_ref()
+                    .map_err(|error| anyhow!("{error}"))
+                    .and_then(|services| {
+                        dispatch(
+                            services,
+                            msg["op"].as_str().unwrap_or(""),
+                            &msg["args"],
+                            &proxy,
+                        )
+                    });
                 let reply = match result {
                     Ok(value) => json!({"request":id,"value":value}),
                     Err(e) => json!({"request":id,"error":format!("{e:#}")}),
@@ -396,8 +459,11 @@ pub fn run() -> Result<()> {
     event.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
         match event {
+            Event::UserEvent(v) if v["event"] == "showLauncher" => window.set_visible(true),
             Event::UserEvent(v) if v["event"] == "updateExit" => {
-                services.speech_epoch.fetch_add(1, Ordering::Relaxed);
+                if let Some(Ok(services)) = services.get() {
+                    services.speech_epoch.fetch_add(1, Ordering::Relaxed);
+                }
                 *flow = ControlFlow::Exit;
             }
             Event::UserEvent(v) if v["event"] == "title" => {
@@ -409,16 +475,23 @@ pub fn run() -> Result<()> {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } => {
-                if services.install_lock.try_lock().is_err()
-                    || services.voice_lock.try_lock().is_err()
+            } => match services.get() {
+                Some(Ok(s))
+                    if s.install_lock.try_lock().is_err() || s.voice_lock.try_lock().is_err() =>
                 {
                     let _ = web.evaluate_script("window.receive({event:'busy'})");
-                } else {
-                    services.speech_epoch.fetch_add(1, Ordering::Relaxed);
+                }
+                Some(Ok(s)) => {
+                    s.speech_epoch.fetch_add(1, Ordering::Relaxed);
                     *flow = ControlFlow::Exit;
                 }
-            }
+                Some(Err(_)) => *flow = ControlFlow::Exit,
+                None => {
+                    let _ = web.evaluate_script(
+                        "window.receive({event:'startupProgress',message:'Finishing startup…'})",
+                    );
+                }
+            },
             _ => {}
         }
     })
