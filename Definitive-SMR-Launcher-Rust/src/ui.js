@@ -245,24 +245,44 @@ let observer,
 function fetchRatings() {
   while (ratingWorkers < 3 && ratingQueue.length) {
     const { id, el } = ratingQueue.shift();
-    if (!el.isConnected || ratings.has(id)) continue;
+    if (!el.isConnected || ratingAttempted.has(id)) continue;
+    ratingAttempted.add(id);
     ratingWorkers++;
     call("rating", { id })
       .then((value) => {
         if (value != null) {
           ratings.set(id, value);
-          el.textContent = stars(value);
+          for (const item of document.querySelectorAll(".map-rating[data-discussion]")) {
+            if (item.dataset.discussion === id) item.textContent = stars(value);
+          }
         }
       })
       .catch(() => {})
       .finally(() => {
         ratingWorkers--;
         fetchRatings();
+        if (!ratingWorkers && $("map-sort").value === "rating") paintMaps();
       });
   }
 }
-function paintMaps(next) {
+const mapTitle = (map) => map.meta?.map_name || map.id.replaceAll("_", " ");
+const ratingAttempted = new Set();
+function filteredMaps() {
+  const query = $("map-search").value.toLowerCase().trim().replaceAll("_", " ");
+  const mode = $("map-mode").value;
+  const order = $("map-sort").value;
+  return maps.filter(m => (!mode || m.playerMode === mode) &&
+    (mapTitle(m).toLowerCase().includes(query) ||
+     m.id.toLowerCase().replaceAll("_", " ").includes(query)))
+    .sort((a, b) => {
+      const rank = order === "updated" ? (b.updated ?? 0) - (a.updated ?? 0)
+        : order === "rating" ? (score(b) ?? -1) - (score(a) ?? -1) : 0;
+      return rank || mapTitle(a).localeCompare(mapTitle(b), undefined, { numeric: true });
+    });
+}
+function paintMaps(next = maps) {
   maps = next;
+  const visible = filteredMaps();
   observer?.disconnect();
   ratingQueue = [];
   observer = new IntersectionObserver(
@@ -280,8 +300,8 @@ function paintMaps(next) {
     { root: document.querySelector("main") },
   );
   const frag = document.createDocumentFragment();
-  for (const m of maps) {
-    const display = m.meta?.map_name || m.id.replaceAll("_", " ");
+  for (const m of visible) {
+    const display = mapTitle(m);
     const card = node("article", undefined, "card");
     card.dataset.id = m.id;
     const imageButton = button("", () => selectMap(m), "map-image");
@@ -303,7 +323,7 @@ function paintMaps(next) {
     const title = node("h2", display, "map-title");
     title.title = display;
     heading.append(title, info);
-    const playerMode = { y: "Multiplayer", n: "Single-player" }[m.meta?.multiplayer];
+    const playerMode = { y: "Multiplayer", n: "Single-player" }[m.playerMode];
     const detail = node("div", undefined, "details");
     if (playerMode) detail.append(node("span", playerMode, "map-mode"));
     const rating = node("b", stars(score(m)), "map-rating");
@@ -313,16 +333,19 @@ function paintMaps(next) {
     frag.append(card);
     if (m.meta?.url && score(m) == null) {
       rating.dataset.discussion = m.meta.url;
-      observer.observe(rating);
+      if ($("map-sort").value === "rating") {
+        ratingQueue.push({ id: m.meta.url, el: rating });
+      } else {
+        observer.observe(rating);
+      }
     }
   }
   $("cards").replaceChildren(frag);
   repaintSelection();
-  $("empty").hidden = maps.length > 0;
-  $("empty").textContent =
-    "No installed maps. Use " +
-    label("gUpdate_maps_button") +
-    " to install a map.";
+  $("empty").hidden = visible.length > 0;
+  $("empty").textContent = maps.length ? "No maps match these filters."
+    : "No installed maps. Use " + label("gUpdate_maps_button") + " to install a map.";
+  fetchRatings();
 }
 async function showInfo(m) {
   const token = openPopup(
@@ -636,6 +659,16 @@ function wire() {
   });
   $("updates").onclick = showUpdates;
   $("voiceShop").onclick = handle(showVoices);
+  $("about").onclick = () => {
+    openPopup("about", label("gApp_title") + " " + appVersion);
+    const link = node("a", "Definitive SMR Launcher on GitHub", "about-link");
+    link.href = "https://github.com/ageekhere/Definitive-SMR-Launcher";
+    link.onclick = handle(async (event) => {
+      event.preventDefault();
+      await call("open", { kind: "repository" });
+    });
+    $("content").append(node("p", "Created by ageekhere"), link);
+  };
   $("logs").onclick = () => {
     openPopup("logs", label("gLog_button"));
     const box = node("div", history.join("\n"), "log");
@@ -691,6 +724,9 @@ async function boot() {
   selected = data.selected;
   languages = data.translations;
   wire();
+  $("map-search").addEventListener("input", () => paintMaps());
+  $("map-sort").addEventListener("change", () => paintMaps());
+  $("map-mode").addEventListener("change", () => paintMaps());
   paintState(data.state);
   paintMaps(data.maps);
   await pollGame().catch(error => { log(error.message); showGameLock(true); });

@@ -2,6 +2,7 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/icon.ico");
     winresource::WindowsResource::new()
         .set_icon("assets/icon.ico")
+        .set("LegalCopyright", "Copyright ageekhere")
         .compile()
         .expect("compile launcher icon");
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {

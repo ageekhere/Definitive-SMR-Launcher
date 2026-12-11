@@ -186,6 +186,31 @@ main {
   scrollbar-color: #666 #242424;
   min-width: 0;
 }
+#map-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  background: #142838;
+  border: 1px solid #32536a;
+  border-radius: 7px;
+}
+#map-toolbar input {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 6px 8px;
+  color: #fff;
+  background: #0d1c2a;
+  border: 1px solid #4c799b;
+  border-radius: 4px;
+}
+#map-toolbar label { display: flex; align-items: center; gap: 6px; }
+#map-toolbar select { border-radius: 4px; }
 #cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
@@ -469,3 +494,7 @@ label:has(#editor) { --control-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%2
   text-align: center;
 }
 #splash span, .progress { white-space: pre-line; overflow-wrap: anywhere; }
+
+.launcher-actions { display: flex; gap: 6px; }
+.about-link { color: #8ed1ff; overflow-wrap: anywhere; width: fit-content; }
+.about-link:focus-visible { outline: 2px solid #8ed1ff; outline-offset: 3px; }

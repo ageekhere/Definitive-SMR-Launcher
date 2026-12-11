@@ -43,11 +43,31 @@
         </div>
       </section>
       <section id="launch">
-        <button id="logs" data-label="gLog_button"></button
-        ><button id="start" data-label="gStart_button"></button>
+        <div class="launcher-actions">
+          <button id="logs" data-label="gLog_button"></button>
+          <button id="about">About</button>
+        </div>
+        <button id="start" data-label="gStart_button"></button>
       </section>
     </div></aside>
     <main aria-label="Installed maps">
+      <div id="map-toolbar" role="group" aria-label="Map filters">
+        <input id="map-search" type="search" aria-label="Search maps" placeholder="Search maps…" />
+        <label>Sort by
+          <select id="map-sort">
+            <option value="name">Name</option>
+            <option value="updated">Last updated</option>
+            <option value="rating">Rating</option>
+          </select>
+        </label>
+        <label>Player mode
+          <select id="map-mode">
+            <option value="">Any</option>
+            <option value="n">Single-player</option>
+            <option value="y">Multiplayer</option>
+          </select>
+        </label>
+      </div>
       <div id="cards"></div>
       <div id="empty" hidden></div>
     </main>

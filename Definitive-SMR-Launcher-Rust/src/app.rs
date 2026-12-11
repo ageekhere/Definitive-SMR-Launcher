@@ -199,6 +199,7 @@ fn dispatch(s: &Services, op: &str, p: &Value, proxy: &Proxy) -> Result<Value> {
         "open" => {
             let url = match string(p, "kind")? {
                 "release" => "https://github.com/ageekhere/Definitive-SMR-Launcher/releases".into(),
+                "repository" => format!("https://github.com/{}", crate::updater::REPO),
                 "rating" => {
                     let id = id()?;
                     ensure!(

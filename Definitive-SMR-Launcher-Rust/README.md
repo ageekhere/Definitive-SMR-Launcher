@@ -14,14 +14,14 @@ cargo test --release --locked
 The release executable is in `target\release\definitive-smr-launcher.exe`. To build the setup package with Inno Setup, run the following with `ISCC.exe` on PATH. Match the setup version to `Cargo.toml`.
 
 ```powershell
-$version = '1.15.0'
+$version = '1.16.0'
 $exe = (Resolve-Path .\target\release\definitive-smr-launcher.exe).Path
 ISCC.exe "/DAppVersion=$version" "/DLauncherExe=$exe" .\installer\installer.iss
 ```
 
 ## Publish
 
-Upload `releases\Definitive-SMR-Launcher-Setup-1.15.0-x64.exe` as a release asset for `v1.15.0`. For subsequent releases, change the Cargo version, build a matching installer, and keep the filename pattern `Definitive-SMR-Launcher-Setup-<version>-x64.exe`. The in-app updater looks for that asset and checks the SHA-256 digest supplied by GitHub.
+Upload `releases\Definitive-SMR-Launcher-Setup-1.16.0-x64.exe` as a release asset for `v1.16.0`. For subsequent releases, change the Cargo version, build a matching installer, and keep the filename pattern `Definitive-SMR-Launcher-Setup-<version>-x64.exe`. The in-app updater looks for that asset and checks the SHA-256 digest supplied by GitHub.
 
 Previous launcher versions stored settings, maps, and voice downloads under `%LOCALAPPDATA%\Definitive SMR Launcher\Data`. The launcher stores data beside its executable and migrates existing AppData on startup. Runtime folders are excluded from Git.
 

@@ -102,6 +102,54 @@ fn seeds() -> &'static Value {
         serde_json::from_slice(include_bytes!("../assets/map_ratings_cache.json")).unwrap()
     })
 }
+fn map_details(path: &Path) -> (Option<u32>, Option<&'static str>) {
+    use std::io::Read;
+
+    let mut header = Vec::new();
+    let Ok(file) = fs::File::open(path) else {
+        return (None, None);
+    };
+    if file.take(8192).read_to_end(&mut header).is_err() {
+        return (None, None);
+    }
+    let text = String::from_utf8_lossy(&header);
+    let mut date = None;
+    let mut mode = None;
+    for line in text.trim_start_matches('\u{feff}').lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let key = key.trim();
+        let value = value.trim();
+        if key.eq_ignore_ascii_case("Date Updated") {
+            let parts: Vec<_> = value.split(['/', '-']).collect();
+            if let [year, month, day] = parts.as_slice() {
+                if year.len() == 4 && month.len() <= 2 && day.len() <= 2 {
+                    if let (Ok(y), Ok(m), Ok(d)) = (
+                        year.parse::<u32>(),
+                        month.parse::<u32>(),
+                        day.parse::<u32>(),
+                    ) {
+                        if y > 0 && (1..=12).contains(&m) && (1..=31).contains(&d) {
+                            date = Some(y * 10_000 + m * 100 + d);
+                        }
+                    }
+                }
+            }
+        } else if key.eq_ignore_ascii_case("Type") {
+            mode = match value.to_ascii_lowercase().as_str() {
+                "multiplayer" | "multi-player" | "multi player" => Some("y"),
+                "singleplayer" | "single-player" | "single player" => Some("n"),
+                _ => None,
+            };
+        }
+        if date.is_some() && mode.is_some() {
+            break;
+        }
+    }
+    (date, mode)
+}
+
 pub struct Library {
     pub root: PathBuf,
     pub legacy: PathBuf,
@@ -203,7 +251,12 @@ impl Library {
                         .parse::<f64>()
                         .ok()
                 });
-                result.insert(id.clone(), json!({"id":id,"meta":meta[&id],"score":score}));
+                let (updated, briefing_mode) = map_details(&e.path().join("mapInfo.txt"));
+                let mode = meta[&id]["multiplayer"]
+                    .as_str()
+                    .filter(|mode| matches!(*mode, "y" | "n"))
+                    .or(briefing_mode);
+                result.insert(id.clone(), json!({"id":id,"meta":meta[&id],"score":score,"updated":updated,"playerMode":mode}));
             }
         }
         json!(result.into_values().collect::<Vec<_>>())

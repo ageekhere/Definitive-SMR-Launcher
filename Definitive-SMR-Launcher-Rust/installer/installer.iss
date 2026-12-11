@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.15.0"
+  #define AppVersion "1.16.0"
 #endif
 #ifndef LauncherExe
   #error LauncherExe must be set to the Windows release executable
@@ -13,6 +13,7 @@ AppId=Definitive-SMR-Launcher
 AppName=Definitive SMR Launcher
 AppVersion={#AppVersion}
 AppPublisher=ageekhere
+AppCopyright=Copyright ageekhere
 AppPublisherURL=https://github.com/ageekhere/Definitive-SMR-Launcher
 DefaultDirName={localappdata}\Programs\Definitive SMR Launcher
 DefaultGroupName=Definitive SMR Launcher
