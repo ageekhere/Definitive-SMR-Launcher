@@ -1271,6 +1271,12 @@
     "is_stable": "y",
     "multiplayer": "n"
   },
+  "Norway_v1_00": {
+    "map_name": "Norway ",
+    "url": "242",
+    "is_stable": "y",
+    "multiplayer": "n"
+  },
   
   "blank": {
     "map_name": "",
