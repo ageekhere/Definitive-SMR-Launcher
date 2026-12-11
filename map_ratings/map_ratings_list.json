@@ -1265,6 +1265,12 @@
     "is_stable": "y",
     "multiplayer": "n"
   },
+  "Denmark_v1_00": {
+    "map_name": "Denmark",
+    "url": "241",
+    "is_stable": "y",
+    "multiplayer": "n"
+  },
   
   "blank": {
     "map_name": "",
