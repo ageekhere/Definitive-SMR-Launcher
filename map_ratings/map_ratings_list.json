@@ -1259,6 +1259,13 @@
     "is_stable": "y",
     "multiplayer": "n"
   },
+  "Cascadia_v1_00": {
+    "map_name": "Cascadia",
+    "url": "240",
+    "is_stable": "y",
+    "multiplayer": "n"
+  },
+  
   "blank": {
     "map_name": "",
     "url": "55",
