@@ -1277,6 +1277,12 @@
     "is_stable": "y",
     "multiplayer": "n"
   },
+  "Attica_Modern_Age_v1_00": {
+    "map_name": "Attica Modern Age ",
+    "url": "244",
+    "is_stable": "y",
+    "multiplayer": "n"
+  },
   
   "blank": {
     "map_name": "",
